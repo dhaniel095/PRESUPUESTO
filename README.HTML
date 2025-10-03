@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Presupuestos de Nube - Grupo GEM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Harmony (Neutral grays, whites, with subtle blue/teal accents) -->
+    <!-- Application Structure Plan: A dashboard-style SPA that defaults to a high-level visual comparison of AWS, GCP, and Azure total costs and categorical breakdowns. A key interactive toggle allows users to simulate the cost impact of GCP's 'Looker Pro'. Users can then click tabs to drill down into detailed cost tables for each specific provider. This structure was chosen to transform static budget tables into an interactive calculator, allowing users to quickly compare, analyze scenarios, and then explore details without being overwhelmed, which is more user-friendly than a linear document. -->
+    <!-- Visualization & Content Choices: 1. Total Costs: Goal=Compare, Method=HTML Cards + Bar Chart (Chart.js), Interaction=Updates on toggle, Justification=Immediate high-level summary. 2. Categorical Costs: Goal=Compare Breakdown, Method=Grouped Bar Chart (Chart.js), Interaction=Updates on toggle, Justification=Shows *why* totals differ. 3. GCP Looker Pro: Goal=Scenario Analysis, Method=HTML Toggle, Interaction=Triggers app-wide data update, Justification=Core interactive "calculator" feature. 4. Detailed Tables: Goal=Inform (Drill-down), Method=Tabbed HTML Tables, Interaction=Show/hide on tab click, Justification=Provides granular data on-demand without clutter. All visualizations use Chart.js on Canvas. NO SVG/Mermaid used. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        :root {
+            --theme-primary: #FF9900;
+            --theme-secondary: #fff5e6;
+            --theme-text-primary: #995c00;
+        }
+        body.theme-aws {
+            --theme-primary: #FF9900; /* AWS Orange */
+            --theme-secondary: #fff5e6;
+            --theme-text-primary: #995c00;
+        }
+        body.theme-gcp {
+            --theme-primary: #34A853; /* GCP Green */
+            --theme-secondary: #e6f4ea;
+            --theme-text-primary: #188038;
+        }
+        body.theme-azure {
+            --theme-primary: #0078D4; /* Azure Blue */
+            --theme-secondary: #e6f2fa;
+            --theme-text-primary: #004578;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 40vh;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 400px;
+            }
+        }
+        .tab-button {
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+        }
+        .tab-button.active {
+            border-color: var(--theme-primary);
+            background-color: var(--theme-secondary);
+            color: var(--theme-text-primary);
+            font-weight: 600;
+        }
+        .tab-logo {
+            display: none;
+        }
+        .tab-button.active .tab-logo {
+            display: inline-block;
+        }
+        .total-color {
+             color: var(--theme-primary);
+             transition: color 0.3s ease;
+        }
+        .toggle-bg:after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            background: white;
+            border-radius: 9999px;
+            height: 1.25rem;
+            width: 1.25rem;
+            transition: all 0.3s ease-in-out;
+        }
+        input:checked + .toggle-bg:after {
+            transform: translateX(100%);
+            left: -2px;
+        }
+        input:checked + .toggle-bg {
+            background-color: var(--theme-primary);
+        }
+    </style>
+</head>
+<body class="text-slate-800 theme-aws">
+
+    <header class="bg-white shadow-sm sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8 flex justify-between items-center">
+            <div class="flex items-center space-x-4">
+                <div id="header-logo-container" class="h-8 w-8">
+                    <!-- Logo will be dynamically inserted here -->
+                </div>
+                <h1 class="text-xl md:text-2xl font-bold text-slate-900">Calculadora de Presupuestos de Nube</h1>
+            </div>
+            <div class="text-right">
+                <p class="font-semibold" style="color: var(--theme-primary);">Grupo GEM</p>
+                <p class="text-xs text-slate-500">por DOUBLE V PARTNERS</p>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto py-8 px-4 sm:px-6 lg:px-8">
+
+        <section id="summary" class="mb-12">
+            <div class="text-center mb-8">
+                <h2 class="text-3xl font-bold tracking-tight text-slate-900">Resumen Comparativo Mensual</h2>
+                <p class="mt-2 text-lg text-slate-600">Visualice y compare los costos estimados entre los principales proveedores de nube.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 text-center">
+                <div class="bg-white p-6 rounded-xl shadow-md border border-slate-200">
+                    <h3 class="text-lg font-semibold text-slate-500">AWS</h3>
+                    <p id="aws-total" class="text-4xl font-bold mt-2 total-color">$0.00</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-md border border-slate-200">
+                    <h3 class="text-lg font-semibold text-slate-500">Google Cloud</h3>
+                    <p id="gcp-total" class="text-4xl font-bold mt-2 total-color">$0.00</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-md border border-slate-200">
+                    <h3 class="text-lg font-semibold text-slate-500">Microsoft Azure</h3>
+                    <p id="azure-total" class="text-4xl font-bold mt-2 total-color">$0.00</p>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-xl shadow-md border border-slate-200">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
+                    <div>
+                        <h3 class="text-xl font-bold text-slate-900">Comparativa de Costos Totales</h3>
+                        <p class="text-slate-500 mt-1">Análisis visual del costo total mensual por proveedor.</p>
+                    </div>
+                    <div class="mt-4 md:mt-0 flex items-center space-x-3 p-3 bg-slate-50 rounded-lg">
+                        <label for="gcp-toggle" class="font-medium text-slate-700 text-sm">GCP: Usar Looker Pro</label>
+                        <div class="relative">
+                            <input type="checkbox" id="gcp-toggle" class="sr-only" checked>
+                            <div class="block bg-slate-300 w-10 h-6 rounded-full toggle-bg"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="total-cost-chart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-xl shadow-md border border-slate-200 mt-8">
+                <h3 class="text-xl font-bold text-slate-900">Desglose de Costos por Categoría</h3>
+                <p class="text-slate-500 mt-1 mb-6">Compare cómo se distribuyen los costos en Almacenamiento, Procesamiento y BI.</p>
+                <div class="chart-container">
+                    <canvas id="category-cost-chart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section id="details">
+            <div class="text-center mb-8">
+                <h2 class="text-3xl font-bold tracking-tight text-slate-900">Desglose Detallado por Proveedor</h2>
+                <p class="mt-2 text-lg text-slate-600">Explore los componentes de costo específicos para cada servicio de nube.</p>
+            </div>
+            
+            <div class="flex justify-center border-b border-slate-200 mb-6 space-x-2 sm:space-x-4" id="tab-buttons">
+                <button data-target="aws-details" class="tab-button active text-sm sm:text-base py-3 px-4 sm:px-6 border-b-2 font-medium">
+                    <img src="https://et5yrgdebta.exactdn.com/wp-content/uploads/2024/03/Cloud-AWS-icon-768x768.png" alt="Logo AWS" class="tab-logo mr-2 h-5 w-5">
+                    <span>AWS</span>
+                </button>
+                <button data-target="gcp-details" class="tab-button text-sm sm:text-base py-3 px-4 sm:px-6 border-b-2 font-medium border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                    <img src="https://cdn.freebiesupply.com/logos/large/2x/google-g-2015-logo-png-transparent.png" alt="Logo de GCP" class="tab-logo mr-2 h-5 w-5">
+                    <span>GCP</span>
+                </button>
+                <button data-target="azure-details" class="tab-button text-sm sm:text-base py-3 px-4 sm:px-6 border-b-2 font-medium border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300">
+                   <img src="https://www.northware.mx/wp-content/uploads/2022/09/northware-microsoft-azure-logo.png" alt="Logo de Azure"class="tab-logo mr-2 h-5 w-5">
+                    <span>Azure</span>
+                </button>
+            </div>
+
+            <div id="tab-content" class="bg-white p-4 sm:p-6 rounded-xl shadow-md border border-slate-200">
+                <div id="aws-details" class="tab-pane"></div>
+                <div id="gcp-details" class="tab-pane hidden"></div>
+                <div id="azure-details" class="tab-pane hidden"></div>
+            </div>
+        </section>
+
+        <section id="additional-components" class="mt-12">
+            <div class="text-center mb-8">
+                <h2 class="text-3xl font-bold tracking-tight text-slate-900">Componentes Adicionales</h2>
+                <p class="mt-2 text-lg text-slate-600">Costos estimados para tablas adicionales de reportería (no en tiempo real).</p>
+            </div>
+            <div class="bg-white p-4 sm:p-6 rounded-xl shadow-md border border-slate-200 overflow-x-auto">
+                <div id="additional-tables-container"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-slate-800 text-white mt-16">
+        <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8 text-center">
+            <p class="font-bold">NYX software and technology</p>
+            <p class="text-sm text-slate-400">A Double V Partners company</p>
+        </div>
+    </footer>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const providerLogos = {
+                aws: `<img src="https://www.pngmart.com/files/23/Aws-Logo-PNG-Picture.png" alt="Logo de AWS" width="150">`,
+                gcp: `<img src="https://cdn.freebiesupply.com/logos/large/2x/google-g-2015-logo-png-transparent.png" alt="Logo de GCP" width="150">`,
+                azure: `<img src="https://www.northware.mx/wp-content/uploads/2022/09/northware-microsoft-azure-logo.png" alt="Logo de Azure" width="150">`
+            };
+            const budgetData = {
+                aws: {
+                    name: "AWS",
+                    total: 358.58,
+                    categories: { storage: 27.44, processing: 31.14, bi: 300.00 },
+                    details: [
+                        { title: 'Almacenamiento Principal', items: [
+                            { component: 'S3 Glacier Flexible Retrieval (80%)', quantity: '2,240 GB', unit_price: '$0.004/GB-mes', cost: 8.96 },
+                            { component: 'S3 Standard para Iceberg (20%)', quantity: '560GB', unit_price: '$0.023/GB-mes', cost: 12.88 },
+                            { component: 'S3 versionamiento (estimado 50% extra)', quantity: '1,400 GB', unit_price: '$0.004/GB-mes', cost: 5.60 },
+                        ], subtotal: 27.44 },
+                        { title: 'Streaming y Procesamiento', items: [
+                            { component: 'Kinesis Data Firehose', quantity: '16.5 GB/mes', unit_price: '$0.045/GB', cost: 0.74 },
+                            { component: 'Kinesis Data Streams', quantity: '2 shards', unit_price: '$0.015/hora/shard', cost: 21.60 },
+                            { component: 'AWS Glue DPUS', quantity: '20 DPU-horas/mes', unit_price: '$0.44/DPU-hora', cost: 8.80 },
+                            { component: 'Lake Formation', quantity: 'Incluido', unit_price: '', cost: 0.00 },
+                        ], subtotal: 31.14 },
+                        { title: 'Business Intelligence', items: [
+                            { component: 'QuickSight Reader', quantity: '100 usuarios', unit_price: '$3/usuario-mes', cost: 300.00 },
+                        ], subtotal: 300.00 }
+                    ]
+                },
+                gcp: {
+                    name: "Google Cloud",
+                    total: 62.48, // Start with base total
+                    base: { total: 62.48, categories: { storage: 36.68, processing: 25.80, bi: 0.00 } },
+                    pro: { total: 3562.48, categories: { storage: 36.68, processing: 25.80, bi: 3500.00 } },
+                    details: [
+                         { title: 'Almacenamiento Principal', items: [
+                            { component: 'Cloud Storage Coldline (80%)', quantity: '2,240 GB', unit_price: '$0.007/GB-mes', cost: 15.68 },
+                            { component: 'Cloud Storage Standard (20%)', quantity: '560 GB', unit_price: '$0.020/GB-mes', cost: 11.20 },
+                            { component: 'Versionamiento (estimado 50% extra)', quantity: '1,400 GB', unit_price: '$0.007/GB-mes', cost: 9.80 },
+                        ], subtotal: 36.68 },
+                        { title: 'Streaming y Procesamiento', items: [
+                             { component: 'Pub/Sub', quantity: '16.5 GB/mes', unit_price: '$40/TiB', cost: 0.66 },
+                             { component: 'Dataflow', quantity: '10 vCPUs x 24h/mes', unit_price: '$0.056/vCPU-hora', cost: 13.44 },
+                             { component: 'BigQuery storage', quantity: '560 GB', unit_price: '$0.02/GB-mes', cost: 11.20 },
+                             { component: 'BigQuery consultas', quantity: '100 GB procesados/mes', unit_price: '$5/TB', cost: 0.50 },
+                        ], subtotal: 25.80 },
+                        { title: 'Business Intelligence', items: [
+                             { component: 'Looker Studio (básico)', quantity: '100 usuarios', unit_price: 'Gratuito', cost: 0.00, id: 'gcp-bi-base' },
+                             { component: 'Looker Pro (si requerido)', quantity: '100 usuarios', unit_price: '$35/usuario-mes', cost: 3500.00, id: 'gcp-bi-pro' },
+                        ], subtotal: 0.00, id: 'gcp-bi-subtotal' }
+                    ]
+                },
+                azure: {
+                    name: "Microsoft Azure",
+                    total: 1131.63,
+                    categories: { storage: 16.85, processing: 114.78, bi: 1000.00 },
+                    details: [
+                        { title: 'Almacenamiento Principal', items: [
+                            { component: 'Blob Storage Archive (80%)', quantity: '2,240 GB', unit_price: '$0.0018/GB-mes', cost: 4.03 },
+                            { component: 'Blob Storage Hot (20%)', quantity: '560 GB', unit_price: '$0.0184/GB-mes', cost: 10.30 },
+                            { component: 'Versionamiento (estimado 50% extra)', quantity: '1,400 GB', unit_price: '$0.0018/GB-mes', cost: 2.52 },
+                        ], subtotal: 16.85 },
+                        { title: 'Streaming y Procesamiento con Data Factory', items: [
+                            { component: 'Event Hubs', quantity: '2 unidades throughput', unit_price: '$11.24/unidad-mes', cost: 22.48 },
+                            { component: 'Stream Analytics', quantity: '3 SU x 24h/mes', unit_price: '$0.11/SU-hora', cost: 79.20 },
+                            { component: 'Data Factory - Pipeline runs', quantity: '500 actividades/mes', unit_price: '$1.00/1000 runs', cost: 0.50 },
+                            { component: 'Data Factory - DIU hours', quantity: '50 DIU-horas/mes', unit_price: '$0.25/DIU-hora', cost: 12.50 },
+                            { component: 'Data Factory - Pipeline orquestación', quantity: '20 horas/mes', unit_price: '$0.005/hora', cost: 0.10 },
+                        ], subtotal: 114.78 },
+                        { title: 'Business Intelligence', items: [
+                             { component: 'Power BI Pro', quantity: '100 usuarios', unit_price: '$10/usuario-mes', cost: 1000.00 },
+                        ], subtotal: 1000.00 }
+                    ]
+                },
+                additional: {
+                    title: 'Tablas Adicionales para Reportería',
+                    headers: ['Nube', '100 Tablas Extra', '50 Tablas Reportería', 'Total Adicional'],
+                    rows: [
+                        { nube: 'AWS', extra100: 45.00, extra50: 22.50, total: 67.50 },
+                        { nube: 'GCP', extra100: 32.00, extra50: 16.00, total: 48.00 },
+                        { nube: 'Azure', extra100: 28.00, extra50: 14.00, total: 42.00 }
+                    ]
+                }
+            };
+
+            let gcpUsePro = true;
+            let totalCostChart, categoryCostChart;
+            const headerLogoContainer = document.getElementById('header-logo-container');
+
+            const formatCurrency = (value) => `$${value.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,')}`;
+
+            const createTableHTML = (data) => {
+                let html = '';
+                data.forEach(section => {
+                    html += `<h4 class="text-lg font-semibold mt-6 mb-3 text-slate-800">${section.title}</h4>`;
+                    html += `<div class="overflow-x-auto"><table class="w-full text-sm text-left text-slate-500">`;
+                    html += `<thead class="text-xs text-slate-700 uppercase bg-slate-50"><tr>
+                                <th scope="col" class="py-3 px-6">Componente</th>
+                                <th scope="col" class="py-3 px-6">Cantidad</th>
+                                <th scope="col" class="py-3 px-6">Precio Unitario</th>
+                                <th scope="col" class="py-3 px-6 text-right">Costo Mensual</th>
+                             </tr></thead><tbody>`;
+                    section.items.forEach(item => {
+                        const idAttr = item.id ? `id="${item.id}"` : '';
+                        html += `<tr class="bg-white border-b hover:bg-slate-50" ${idAttr}>
+                                    <td class="py-4 px-6 font-medium text-slate-900 whitespace-nowrap">${item.component}</td>
+                                    <td class="py-4 px-6">${item.quantity}</td>
+                                    <td class="py-4 px-6">${item.unit_price}</td>
+                                    <td class="py-4 px-6 text-right">${formatCurrency(item.cost)}</td>
+                                 </tr>`;
+                    });
+                    html += `<tr class="bg-slate-100 font-bold text-slate-800">
+                                <td colspan="3" class="py-3 px-6">Subtotal</td>
+                                <td class="py-3 px-6 text-right" ${section.id ? `id="${section.id}"` : ''}>${formatCurrency(section.subtotal)}</td>
+                             </tr>`;
+                    html += `</tbody></table></div>`;
+                });
+                return html;
+            };
+
+            const populateDetails = () => {
+                document.getElementById('aws-details').innerHTML = createTableHTML(budgetData.aws.details);
+                document.getElementById('gcp-details').innerHTML = createTableHTML(budgetData.gcp.details);
+                document.getElementById('azure-details').innerHTML = createTableHTML(budgetData.azure.details);
+                
+                const additional = budgetData.additional;
+                let additionalHTML = `<table class="w-full text-sm text-left text-slate-500">
+                    <thead class="text-xs text-slate-700 uppercase bg-slate-50"><tr>`;
+                additional.headers.forEach(h => additionalHTML += `<th scope="col" class="py-3 px-6">${h}</th>`);
+                additionalHTML += `</tr></thead><tbody>`;
+                additional.rows.forEach(r => {
+                    additionalHTML += `<tr class="bg-white border-b hover:bg-slate-50">
+                        <td class="py-4 px-6 font-bold text-slate-900">${r.nube}</td>
+                        <td class="py-4 px-6">${formatCurrency(r.extra100)}</td>
+                        <td class="py-4 px-6">${formatCurrency(r.extra50)}</td>
+                        <td class="py-4 px-6 font-semibold">${formatCurrency(r.total)}</td>
+                    </tr>`;
+                });
+                additionalHTML += `</tbody></table>`;
+                document.getElementById('additional-tables-container').innerHTML = additionalHTML;
+            };
+
+            const updateUI = () => {
+                // Update GCP total based on the toggle
+                budgetData.gcp.total = gcpUsePro ? budgetData.gcp.pro.total : budgetData.gcp.base.total;
+                const gcpCategories = gcpUsePro ? budgetData.gcp.pro.categories : budgetData.gcp.base.categories;
+                
+                // Update summary cards
+                document.getElementById('aws-total').textContent = formatCurrency(budgetData.aws.total);
+                document.getElementById('gcp-total').textContent = formatCurrency(budgetData.gcp.total);
+                document.getElementById('azure-total').textContent = formatCurrency(budgetData.azure.total);
+
+                // Update GCP details table visibility if it's already rendered
+                if (document.getElementById('gcp-bi-subtotal')) {
+                     const gcpBiSubtotal = gcpUsePro ? 3500.00 : 0.00;
+                     document.getElementById('gcp-bi-subtotal').textContent = formatCurrency(gcpBiSubtotal);
+                     const baseRow = document.querySelector('#gcp-bi-base');
+                     const proRow = document.querySelector('#gcp-bi-pro');
+                     if (baseRow) baseRow.classList.toggle('hidden', gcpUsePro);
+                     if (proRow) proRow.classList.toggle('hidden', !gcpUsePro);
+                }
+
+                // Update Total Cost Chart
+                const totalCostData = {
+                    labels: ['AWS', 'GCP', 'Azure'],
+                    datasets: [{
+                        label: 'Costo Mensual Total',
+                        data: [budgetData.aws.total, budgetData.gcp.total, budgetData.azure.total],
+                        backgroundColor: ['#FF9900', '#34A853', '#0078D4'],
+                        borderColor: ['#cc7a00', '#188038', '#005a9e'],
+                        borderWidth: 1
+                    }]
+                };
+
+                if (totalCostChart) totalCostChart.destroy();
+                totalCostChart = new Chart(document.getElementById('total-cost-chart').getContext('2d'), {
+                    type: 'bar',
+                    data: totalCostData,
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: value => formatCurrency(value) } } } }
+                });
+
+                // Update Category Cost Chart
+                const categoryCostData = {
+                    labels: ['Almacenamiento', 'Procesamiento', 'Business Intelligence'],
+                    datasets: [
+                        { label: 'AWS', data: Object.values(budgetData.aws.categories), backgroundColor: '#FF9900' },
+                        { label: 'GCP', data: Object.values(gcpCategories), backgroundColor: '#34A853' },
+                        { label: 'Azure', data: Object.values(budgetData.azure.categories), backgroundColor: '#0078D4' }
+                    ]
+                };
+
+                if (categoryCostChart) categoryCostChart.destroy();
+                categoryCostChart = new Chart(document.getElementById('category-cost-chart').getContext('2d'), {
+                    type: 'bar',
+                    data: categoryCostData,
+                     options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, stacked: false, ticks: { callback: value => formatCurrency(value) } }, x: { stacked: false } }, plugins: { legend: { position: 'top' } } }
+                });
+            };
+            
+            document.getElementById('gcp-toggle').addEventListener('change', (e) => {
+                gcpUsePro = e.target.checked;
+                updateUI();
+            });
+
+            document.getElementById('tab-buttons').addEventListener('click', (e) => {
+                const button = e.target.closest('button');
+                if (button) {
+                    const targetId = button.dataset.target;
+                    const provider = targetId.split('-')[0];
+
+                    document.body.classList.remove('theme-aws', 'theme-gcp', 'theme-azure');
+                    document.body.classList.add(`theme-${provider}`);
+
+                    if (headerLogoContainer && providerLogos[provider]) {
+                        headerLogoContainer.innerHTML = providerLogos[provider];
+                    }
+
+                    document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+                    
+                    document.querySelectorAll('.tab-pane').forEach(pane => {
+                        pane.classList.toggle('hidden', pane.id !== targetId);
+                    });
+                }
+            });
+
+            populateDetails();
+            updateUI();
+            if (headerLogoContainer) {
+                headerLogoContainer.innerHTML = providerLogos.aws;
+            }
+        });
+    </script>
+</body>
+</html>
+
